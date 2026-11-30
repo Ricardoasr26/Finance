@@ -1,13 +1,15 @@
 from logica import agregar_trans, balance, balance_en_bs, movimientos
 from tasa import tasa_dia
 
-tasas = tasa_dia()  
+tasas = tasa_dia()
 
 
 def preguntar_otro():
     """Pregunta si quiere repetir la acción. True = añadir otro, False = menú."""
     while True:
-        respuesta = input("\n¿Qué deseas hacer? [A] Añadir otro  [M] Volver al menú: ").lower()
+        respuesta = input(
+            "\n¿Qué deseas hacer? [A] Añadir otro  [M] Volver al menú: "
+        ).lower()
         if respuesta == "a":
             return True
         if respuesta == "m":
@@ -38,15 +40,34 @@ def ver_movimientos():
 
 
 def registrar_transaccion(tipo, tasa_dolar):
-    """Pide los datos de una transacción y la guarda."""
+    """Pide los datos; escribir '0' en monto, categoría o descripción vuelve al menú."""
     print("----------------------------------------")
-    try:
-        monto = float(input("Ingresa el monto en $: "))
-    except ValueError:
-        print("El monto debe ser un número.")
-        return
-    categoria = input("Categoria: ")
-    descripcion = input("Descripcion: ")
+    print(f"Registrando {tipo.upper()} (escribe 0 en cualquier paso para volver)")
+
+    while True:
+        monto_txt = input("Ingresa el monto en $: ").strip()
+        if monto_txt == "0":
+            return False
+
+        try:
+            monto = float(monto_txt)
+        except ValueError:
+            print("El monto debe ser un número (o 0 para volver).")
+            continue
+
+        if monto <= 0:
+            print("El monto debe ser mayor a 0.")
+            continue
+
+        break
+
+    categoria = input("Categoria: ").strip()
+    if categoria == "0":
+        return False
+
+    descripcion = input("Descripcion: ").strip()
+    if descripcion == "0":
+        return False
 
     agregar_trans(monto, tipo, categoria, descripcion, tasa_dolar)
 
@@ -54,6 +75,7 @@ def registrar_transaccion(tipo, tasa_dolar):
     print(f"Monto: ${monto:,.2f} (≈ {monto * tasa_dolar:,.2f} Bs)")
     print(f"Categoria: {categoria} \nDescripcion: {descripcion}")
     print(f"Saldo actual: ${balance():,.2f} (≈ {balance_en_bs(tasa_dolar):,.2f} Bs)")
+    return True
 
 
 while True:
@@ -62,7 +84,9 @@ while True:
 
     print("\n--- MENÚ PRINCIPAL ---")
     print(f"Tasa dólar: {tasa_dolar:,.2f} Bs | Euro: {tasas['euro']:,.2f} Bs")
-    print(f"Saldo total actual: ${total_usd:,.2f} (≈ {balance_en_bs(tasa_dolar):,.2f} Bs)")
+    print(
+        f"Saldo total actual: ${total_usd:,.2f} (≈ {balance_en_bs(tasa_dolar):,.2f} Bs)"
+    )
     print("1. Agregar ingreso")
     print("2. Agregar gasto")
     print("3. Ver movimientos")

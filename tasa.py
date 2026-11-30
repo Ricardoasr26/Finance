@@ -12,7 +12,7 @@ MAX_REGISTROS = 10
 
 
 def leer_cache():
-    """Devuelve el historial guardado, o {} si no existe o está dañado."""
+    
     try:
         with open(CACHE_FILE, "r", encoding="utf-8") as archivo:
             return json.load(archivo)
@@ -21,7 +21,7 @@ def leer_cache():
 
 
 def guardar_tasas(tasa_dolar, tasa_euro):
-    """Guarda las tasas con la hora actual y conserva solo las últimas 10."""
+    
     historial = leer_cache()
     hora = datetime.now().strftime("%Y-%m-%d %H:%M")
     historial[hora] = {"dolar": tasa_dolar, "euro": tasa_euro}
@@ -35,7 +35,7 @@ def guardar_tasas(tasa_dolar, tasa_euro):
 
 
 def obtener_tasa_con_respaldo(url, moneda):
-    """Pide la tasa a la API; si falla, usa la última guardada en el cache."""
+    
     try:
         respuesta = requests.get(url, timeout=10)
         respuesta.raise_for_status()
@@ -51,7 +51,7 @@ def obtener_tasa_con_respaldo(url, moneda):
 
 
 def tasa_dia():
-    """Devuelve {'dolar': ..., 'euro': ...} y actualiza el cache si hubo datos."""
+    
     tasa_dolar = obtener_tasa_con_respaldo(URL_DOLAR, "dolar")
     tasa_euro = obtener_tasa_con_respaldo(URL_EURO, "euro")
 

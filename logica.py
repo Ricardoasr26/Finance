@@ -24,8 +24,13 @@ def guardar_trans(transacciones):
 
 
 def agregar_trans(monto, tipo, categoria, descripcion, tasa_dolar=0.0):
-    """Guarda la transacción (en $) junto con la tasa del momento."""
+
+    monto_float = float(monto)
+    if monto_float <= 0:
+        print("El monto a ingresar debe ser mayor a 0.0$")
+        return False
     transacciones = cargar_trans()
+
     nueva = {
         "monto": float(monto),
         "tipo": tipo,
@@ -34,6 +39,7 @@ def agregar_trans(monto, tipo, categoria, descripcion, tasa_dolar=0.0):
         "tasa_dolar": float(tasa_dolar),
         "fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
+
     transacciones.append(nueva)
     guardar_trans(transacciones)
     return True
@@ -73,12 +79,11 @@ def movimientos(filtro="todos", limite=10):
         print("No hay movimientos para mostrar.")
         return
 
-    
     recientes = transacciones[::-1][:limite]
 
     for i, t in enumerate(recientes, start=1):
         signo = "+" if t["tipo"].lower() == "ingreso" else "-"
-        
+
         tasa = t.get("tasa_dolar", 0.0)
         fecha = t.get("fecha", "Sin fecha")
         en_bs = f" | Bs {t['monto'] * tasa:,.2f}" if tasa else ""
