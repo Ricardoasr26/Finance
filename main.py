@@ -1,4 +1,4 @@
-from logica import agregar_trans, balance, balance_en_bs, movimientos
+from logica import agregar_trans, balance, balance_en_bs, movimientos, resumen_por_categoria
 from tasa import tasa_dia
 
 tasas = tasa_dia()
@@ -107,7 +107,7 @@ while True:
                 break
 
     elif accion == 3:
-        ver_movimientos()
+        movimientos()
 
     elif accion == 4:
         tasas = tasa_dia()
@@ -120,3 +120,5 @@ while True:
 
     else:
         print("Opcion no valida.")
+        
+

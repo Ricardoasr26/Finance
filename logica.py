@@ -57,16 +57,12 @@ def balance():
 
 
 def balance_en_bs(tasa_dolar):
-    """Saldo total convertido a bolívares con la tasa que le pases."""
+
     return balance() * tasa_dolar
 
 
-def movimientos(filtro="todos", limite=10):
-    """Muestra los movimientos más recientes primero.
+def movimientos(filtro="todos", limite=10, tasa_dolar=0):
 
-    filtro: "todos", "ingreso" o "gasto"
-    limite: máximo de movimientos a mostrar
-    """
     transacciones = cargar_trans()
 
     if filtro != "todos":
@@ -93,3 +89,81 @@ def movimientos(filtro="todos", limite=10):
         )
 
     print(f"\nMostrando {len(recientes)} de {len(transacciones)}.")
+
+    while True:
+        print("----------------------------------------")
+        accion = (
+            input("Filtrar por categoria [c] | Volver al menú [0]: ").strip().lower()
+        )
+        print("----------------------------------------")
+
+        if accion == "0" or accion == "":
+            return 
+
+        if accion == "c":
+            mostrar_resumen_categorias(tasa_dolar)
+            break  
+
+        print("Opción no válida. Escribe 'c' o '0'.")
+
+        
+        print("----------------------------------------")
+        volver = (
+            input("Volver a movimientos [m] | Menú principal [ENTER / 0]: ")
+            .strip()
+            .lower()
+        )
+        if volver == "m":
+            continue  
+    return
+
+
+def resumen_por_categoria():
+
+    acumulado = {}
+
+    for t in cargar_trans():
+        if t.get("tipo", "").lower() != "gasto":
+            continue
+
+        cat = normalizar_cat(t.get("categoria", ""))
+        monto = float(t.get("monto", 0.0))
+
+        if cat not in acumulado:
+            acumulado[cat] = {"total": 0.0, "cantidad": 0}
+
+        acumulado[cat]["total"] += monto
+        acumulado[cat]["cantidad"] += 1
+
+    ordenado = sorted(
+        acumulado.items(),
+        key=lambda item: item[1]["total"],
+        reverse=True,
+    )
+    return [(cat, datos["total"], datos["cantidad"]) for cat, datos in ordenado]
+
+
+def mostrar_resumen_categorias(tasa_dolar):
+
+    datos = resumen_por_categoria()
+    print("\n--- GASTOS ACUMULADOS POR CATEGORÍA ---")
+
+    if not datos:
+        print("Aún no tienes gastos registrados.")
+        return
+
+    total_general = 0.0
+    for i, (cat, total_cat, cantidad) in enumerate(datos, start=1):
+        total_general += total_cat
+        bs_texto = f" (≈ {total_cat * tasa_dolar:,.2f} Bs)" if tasa_dolar > 0 else ""
+        etiqueta_mov = "movimiento" if cantidad == 1 else "movimientos"
+        print(f"{i}. {cat}: ${total_cat:,.2f}{bs_texto} [{cantidad} {etiqueta_mov}]")
+
+    print("----------------------------------------")
+    bs_total = f" (≈ {total_general * tasa_dolar:,.2f} Bs)" if tasa_dolar > 0 else ""
+    print(f"Total gastado: ${total_general:,.2f}{bs_total}")
+
+
+def normalizar_cat(categoria):
+    clear = "".join(categoria.strip().split())
+    return clear.capitalize() if clear else "Sin categoria"
