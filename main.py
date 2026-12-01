@@ -1,124 +1,135 @@
-from logica import agregar_trans, balance, balance_en_bs, movimientos, resumen_por_categoria
+import asyncio
+import os
+
+from dotenv import load_dotenv
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import BadRequest
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+)
+
+from logica import balance, balance_en_bs, texto_movimientos, texto_resumen_categorias
 from tasa import tasa_dia
 
-tasas = tasa_dia()
+load_dotenv()
+TOKEN = os.getenv("TELEGRAM_TOKEN")
+OWNER_ID = int(os.getenv("TELEGRAM_USER_ID", "0"))
 
 
-def preguntar_otro():
-    """Pregunta si quiere repetir la acción. True = añadir otro, False = menú."""
-    while True:
-        respuesta = input(
-            "\n¿Qué deseas hacer? [A] Añadir otro  [M] Volver al menú: "
-        ).lower()
-        if respuesta == "a":
-            return True
-        if respuesta == "m":
-            return False
-        print("Escribe A o M.")
+# ---------- Teclados (los botones) ----------
 
-
-def ver_movimientos():
-    """Submenú para elegir qué movimientos ver."""
-    while True:
-        print("\n--- VER MOVIMIENTOS ---")
-        print("1. Ingresos y gastos")
-        print("2. Solo ingresos")
-        print("3. Solo gastos")
-        print("4. Volver al menú")
-        opcion = input("Elige una opcion: ")
-
-        if opcion == "1":
-            movimientos("todos")
-        elif opcion == "2":
-            movimientos("ingreso")
-        elif opcion == "3":
-            movimientos("gasto")
-        elif opcion == "4":
-            break
-        else:
-            print("Opcion no valida.")
-
-
-def registrar_transaccion(tipo, tasa_dolar):
-    """Pide los datos; escribir '0' en monto, categoría o descripción vuelve al menú."""
-    print("----------------------------------------")
-    print(f"Registrando {tipo.upper()} (escribe 0 en cualquier paso para volver)")
-
-    while True:
-        monto_txt = input("Ingresa el monto en $: ").strip()
-        if monto_txt == "0":
-            return False
-
-        try:
-            monto = float(monto_txt)
-        except ValueError:
-            print("El monto debe ser un número (o 0 para volver).")
-            continue
-
-        if monto <= 0:
-            print("El monto debe ser mayor a 0.")
-            continue
-
-        break
-
-    categoria = input("Categoria: ").strip()
-    if categoria == "0":
-        return False
-
-    descripcion = input("Descripcion: ").strip()
-    if descripcion == "0":
-        return False
-
-    agregar_trans(monto, tipo, categoria, descripcion, tasa_dolar)
-
-    print("----------------------------------------")
-    print(f"Monto: ${monto:,.2f} (≈ {monto * tasa_dolar:,.2f} Bs)")
-    print(f"Categoria: {categoria} \nDescripcion: {descripcion}")
-    print(f"Saldo actual: ${balance():,.2f} (≈ {balance_en_bs(tasa_dolar):,.2f} Bs)")
-    return True
-
-
-while True:
-    tasa_dolar = tasas["dolar"]
-    total_usd = balance()
-
-    print("\n--- MENÚ PRINCIPAL ---")
-    print(f"Tasa dólar: {tasa_dolar:,.2f} Bs | Euro: {tasas['euro']:,.2f} Bs")
-    print(
-        f"Saldo total actual: ${total_usd:,.2f} (≈ {balance_en_bs(tasa_dolar):,.2f} Bs)"
+def teclado_menu():
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("💵 Tasas", callback_data="tasas"),
+                InlineKeyboardButton("💰 Saldo", callback_data="saldo"),
+            ],
+            [
+                InlineKeyboardButton("📋 Movimientos", callback_data="mov"),
+                InlineKeyboardButton("📊 Gastos", callback_data="gastos"),
+            ],
+        ]
     )
-    print("1. Agregar ingreso")
-    print("2. Agregar gasto")
-    print("3. Ver movimientos")
-    print("4. Actualizar tasas")
-    print("5. Salir")
 
+
+def teclado_movimientos():
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("Todos", callback_data="mov_todos"),
+                InlineKeyboardButton("Ingresos", callback_data="mov_ingreso"),
+                InlineKeyboardButton("Gastos", callback_data="mov_gasto"),
+            ],
+            [InlineKeyboardButton("⬅️ Menú", callback_data="menu")],
+        ]
+    )
+
+
+def teclado_volver():
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton("⬅️ Menú", callback_data="menu")]]
+    )
+
+
+# ---------- Pantallas (qué texto y qué botones salen) ----------
+
+async def pantalla(dato):
+    """Recibe el callback_data del botón y devuelve (texto, teclado)."""
+
+    if dato == "menu":
+        return "¿Qué quieres hacer?", teclado_menu()
+
+    if dato == "tasas":
+        tasas = await asyncio.to_thread(tasa_dia)
+        if tasas["dolar"] == 0:
+            return "No pude obtener las tasas. Intenta más tarde.", teclado_volver()
+        texto = (
+            f"💵 Dólar: {tasas['dolar']:,.2f} Bs\n"
+            f"💶 Euro: {tasas['euro']:,.2f} Bs"
+        )
+        return texto, teclado_volver()
+
+    if dato == "saldo":
+        tasas = await asyncio.to_thread(tasa_dia)
+        texto = f"💰 Saldo: ${balance():,.2f}"
+        if tasas["dolar"] > 0:
+            texto += f"\n≈ {balance_en_bs(tasas['dolar']):,.2f} Bs"
+        return texto, teclado_volver()
+
+    if dato == "mov":
+        return "¿Qué movimientos quieres ver?", teclado_movimientos()
+
+    if dato.startswith("mov_"):
+        filtro = dato.split("_", 1)[1]  # "todos", "ingreso" o "gasto"
+        return texto_movimientos(filtro), teclado_movimientos()
+
+    if dato == "gastos":
+        tasas = await asyncio.to_thread(tasa_dia)
+        return texto_resumen_categorias(tasas["dolar"]), teclado_volver()
+
+    return "Opción no válida.", teclado_volver()
+
+
+# ---------- Handlers (lo que Telegram ejecuta) ----------
+
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != OWNER_ID:
+        await update.message.reply_text("Este bot es privado.")
+        return
+    await update.message.reply_text("¿Qué quieres hacer?", reply_markup=teclado_menu())
+
+
+async def on_boton(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()  # quita el "relojito" del botón
+
+    if query.from_user.id != OWNER_ID:
+        return
+
+    texto, teclado = await pantalla(query.data)
     try:
-        accion = int(input("Elige que deseas realizar: "))
-    except ValueError:
-        print("Selecciona una opcion que aparezca en pantalla")
-        continue
+        await query.edit_message_text(texto, reply_markup=teclado)
+    except BadRequest:
+        pass  # pasa si tocas un botón y el mensaje queda idéntico
 
-    if accion == 1 or accion == 2:
-        tipo = "ingreso" if accion == 1 else "gasto"
-        while True:
-            registrar_transaccion(tipo, tasa_dolar)
-            if not preguntar_otro():
-                break
 
-    elif accion == 3:
-        movimientos()
+def main():
+    if not TOKEN:
+        raise SystemExit("Falta TELEGRAM_TOKEN en el archivo .env")
+    if not OWNER_ID:
+        raise SystemExit("Falta TELEGRAM_USER_ID en el archivo .env")
 
-    elif accion == 4:
-        tasas = tasa_dia()
-        print("Tasas actualizadas.")
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CallbackQueryHandler(on_boton))
 
-    elif accion == 5:
-        salir = input("Estas seguro que quieres salir?: [S] [N]: \n").lower()
-        if salir == "s":
-            break
+    print("Bot en marcha... (Ctrl+C para detener)")
+    app.run_polling()
 
-    else:
-        print("Opcion no valida.")
-        
 
+if __name__ == "__main__":
+    main()
