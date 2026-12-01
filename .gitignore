@@ -2,18 +2,36 @@
 venv/
 .venv/
 env/
+ENV/
 
 # Caché y compilados de Python
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+dist/
+build/
 
-# Datos y caché generados en local (v1)
+# Variables de entorno y secretos (tokens de Telegram, API keys)
+.env
+.env.*
+!.env.example
+
+# Datos locales, caché y bases de datos del usuario
 transacciones.json
 cache_tasas.json
+datos_*.json
+*.sqlite
+*.sqlite3
+*.db
 
-# Archivos del sistema y editor
+# Logs y archivos temporales
+*.log
+*.tmp
+*.bak
 .DS_Store
 Thumbs.db
+
+# Editores / IDEs
 .vscode/
 .idea/
