@@ -1,16 +1,19 @@
-# Datos personales y generados por el programa
-data/
-
-# Python
-__pycache__/
-*.pyc
-
 # Entornos virtuales
 venv/
 .venv/
+env/
 
-# Variables secretas (por si algún día usas una API con clave)
-.env
+# Caché y compilados de Python
+__pycache__/
+*.py[cod]
+*$py.class
 
-# Editor
+# Datos y caché generados en local (v1)
+transacciones.json
+cache_tasas.json
+
+# Archivos del sistema y editor
+.DS_Store
+Thumbs.db
 .vscode/
+.idea/

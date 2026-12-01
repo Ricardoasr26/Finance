@@ -62,61 +62,75 @@ def balance_en_bs(tasa_dolar):
 
 
 def movimientos(filtro="todos", limite=10, tasa_dolar=0):
-
-    transacciones = cargar_trans()
-
-    if filtro != "todos":
-        transacciones = [t for t in transacciones if t["tipo"].lower() == filtro]
-
-    titulos = {"todos": "TODOS", "ingreso": "INGRESOS", "gasto": "GASTOS"}
-    print(f"----MOVIMIENTOS ({titulos[filtro]})----")
-
-    if not transacciones:
-        print("No hay movimientos para mostrar.")
-        return
-
-    recientes = transacciones[::-1][:limite]
-
-    for i, t in enumerate(recientes, start=1):
-        signo = "+" if t["tipo"].lower() == "ingreso" else "-"
-
-        tasa = t.get("tasa_dolar", 0.0)
-        fecha = t.get("fecha", "Sin fecha")
-        en_bs = f" | Bs {t['monto'] * tasa:,.2f}" if tasa else ""
-        print(
-            f"{i}. [{signo}] ${t['monto']:.2f}{en_bs} | {fecha} | "
-            f"Cat: {t['categoria']} | Desc: {t['descripcion']}"
-        )
-
-    print(f"\nMostrando {len(recientes)} de {len(transacciones)}.")
-
     while True:
-        print("----------------------------------------")
-        accion = (
-            input("Filtrar por categoria [c] | Volver al menú [0]: ").strip().lower()
-        )
-        print("----------------------------------------")
+        volver_a_movimientos = False
+        transacciones = cargar_trans()
 
-        if accion == "0" or accion == "":
-            return 
+        if filtro != "todos":
+            transacciones = [t for t in transacciones if t["tipo"].lower() == filtro]
 
-        if accion == "c":
-            mostrar_resumen_categorias(tasa_dolar)
-            break  
+        titulos = {"todos": "TODOS", "ingreso": "INGRESOS", "gasto": "GASTOS"}
+        print(f"----MOVIMIENTOS ({titulos[filtro]})----")
 
-        print("Opción no válida. Escribe 'c' o '0'.")
+        if not transacciones:
+            print("No hay movimientos para mostrar.")
+            return
 
-        
-        print("----------------------------------------")
-        volver = (
-            input("Volver a movimientos [m] | Menú principal [ENTER / 0]: ")
-            .strip()
-            .lower()
-        )
-        if volver == "m":
-            continue  
-    return
+        recientes = transacciones[::-1][:limite]
 
+        for i, t in enumerate(recientes, start=1):
+            signo = "+" if t["tipo"].lower() == "ingreso" else "-"
+
+            tasa = t.get("tasa_dolar", 0.0)
+            fecha = t.get("fecha", "Sin fecha")
+            en_bs = f" | Bs {t['monto'] * tasa:,.2f}" if tasa else ""
+            print(
+                f"{i}. [{signo}] ${t['monto']:.2f}{en_bs} | {fecha} | "
+                f"Cat: {t['categoria']} | Desc: {t['descripcion']}"
+            )
+
+        print(f"\nMostrando {len(recientes)} de {len(transacciones)}.")
+
+        while True:
+            print("----------------------------------------")
+            accion = (
+                input("Filtrar por categoria [c] | Volver al menú [0]: ")
+                .strip()
+                .lower()
+            )
+            print("----------------------------------------")
+
+            if accion == "0" or accion == "":
+                return
+
+            if accion == "c":
+                mostrar_resumen_categorias(tasa_dolar)
+
+                while True:
+                    print("----------------------------------------")
+                    destino = (
+                        input("¿Volver a movimientos [m] o al menú principal [0]? ")
+                        .strip()
+                        .lower()
+                    )
+
+                    if destino == "m":
+                        volver_a_movimientos = True
+                        break
+                    if destino == "0":
+                        volver_a_movimientos = False
+                        break
+
+                    print("Opción no válida. Escribe 'm' para movimientos o '0' para el menú principal.")
+
+                break
+
+            print("Opción no válida. Escribe 'c' o '0'.")
+
+        if volver_a_movimientos:
+            continue
+
+        return
 
 def resumen_por_categoria():
 
