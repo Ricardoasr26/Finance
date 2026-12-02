@@ -9,21 +9,40 @@ from telegram.ext import (
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
+    ConversationHandler,
+    MessageHandler,
+    filters,
 )
 
-from logica import balance, balance_en_bs, texto_movimientos, texto_resumen_categorias
+from logica import (
+    balance,
+    balance_en_bs,
+    categorias_usadas,
+    normalizar_cat,
+    texto_movimientos,
+    texto_resumen_categorias,
+    agregar_trans
+)
 from tasa import tasa_dia
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_TOKEN")
 OWNER_ID = int(os.getenv("TELEGRAM_USER_ID", "0"))
 
+CATEGORIAS_BASE = ["Casa", "Comida", "Ropa"]
+MONTO, CATEGORIA, NUEVA_CAT, DESCRIPCION = range(4)
 
-# ---------- Teclados (los botones) ----------
+
+# ---------- Teclados ----------
+
 
 def teclado_menu():
     return InlineKeyboardMarkup(
         [
+            [
+                InlineKeyboardButton("➕ Ingreso", callback_data="nuevo_ingreso"),
+                InlineKeyboardButton("➖ Gasto", callback_data="nuevo_gasto"),
+            ],
             [
                 InlineKeyboardButton("💵 Tasas", callback_data="tasas"),
                 InlineKeyboardButton("💰 Saldo", callback_data="saldo"),
@@ -49,16 +68,38 @@ def teclado_movimientos():
     )
 
 
+def lista_categorias():
+    extra = sorted(categorias_usadas() - set(CATEGORIAS_BASE))
+    return CATEGORIAS_BASE + extra
+
+
+def teclado_categorias():
+    botones = [
+        InlineKeyboardButton(cat, callback_data=f"cat_{cat}")
+        for cat in lista_categorias()
+    ]
+    filas = [botones[i : i + 2] for i in range(0, len(botones), 2)]
+    filas.append([InlineKeyboardButton("➕ Otra", callback_data="nueva_cat")])
+    filas.append([InlineKeyboardButton("❌ Cancelar", callback_data="cancelar")])
+    return InlineKeyboardMarkup(filas)
+
+
+def teclado_cancelar():
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton("❌ Cancelar", callback_data="cancelar")]]
+    )
+
+
 def teclado_volver():
     return InlineKeyboardMarkup(
         [[InlineKeyboardButton("⬅️ Menú", callback_data="menu")]]
     )
 
 
-# ---------- Pantallas (qué texto y qué botones salen) ----------
+
+
 
 async def pantalla(dato):
-    """Recibe el callback_data del botón y devuelve (texto, teclado)."""
 
     if dato == "menu":
         return "¿Qué quieres hacer?", teclado_menu()
@@ -68,8 +109,7 @@ async def pantalla(dato):
         if tasas["dolar"] == 0:
             return "No pude obtener las tasas. Intenta más tarde.", teclado_volver()
         texto = (
-            f"💵 Dólar: {tasas['dolar']:,.2f} Bs\n"
-            f"💶 Euro: {tasas['euro']:,.2f} Bs"
+            f"💵 Dólar: {tasas['dolar']:,.2f} Bs\n" f"💶 Euro: {tasas['euro']:,.2f} Bs"
         )
         return texto, teclado_volver()
 
@@ -84,7 +124,7 @@ async def pantalla(dato):
         return "¿Qué movimientos quieres ver?", teclado_movimientos()
 
     if dato.startswith("mov_"):
-        filtro = dato.split("_", 1)[1]  # "todos", "ingreso" o "gasto"
+        filtro = dato.split("_", 1)[1] 
         return texto_movimientos(filtro), teclado_movimientos()
 
     if dato == "gastos":
@@ -94,7 +134,8 @@ async def pantalla(dato):
     return "Opción no válida.", teclado_volver()
 
 
-# ---------- Handlers (lo que Telegram ejecuta) ----------
+# ---------- menu ----------
+
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != OWNER_ID:
@@ -105,7 +146,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def on_boton(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    await query.answer()  # quita el "relojito" del botón
+    await query.answer()
 
     if query.from_user.id != OWNER_ID:
         return
@@ -114,7 +155,127 @@ async def on_boton(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         await query.edit_message_text(texto, reply_markup=teclado)
     except BadRequest:
-        pass  # pasa si tocas un botón y el mensaje queda idéntico
+        pass
+
+
+# ---------- (ConversationHandler) ----------
+
+
+async def comenzar(update, context):
+    query = update.callback_query
+    await query.answer()
+
+    if query.from_user.id != OWNER_ID:
+        return ConversationHandler.END
+
+    context.user_data.clear()
+    tipo = query.data.split("_", 1)[1]  
+    context.user_data["tipo"] = tipo
+
+    await query.edit_message_text(
+        f"Registrando {tipo}.\n\nEscribe el monto en $:",
+        reply_markup=teclado_cancelar(),
+    )
+    return MONTO
+
+
+async def recibir_monto(update, context):
+    texto = update.message.text.strip().replace(",", ".")
+    try:
+        monto = float(texto)
+    except ValueError:
+        await update.message.reply_text(
+            "El monto debe ser un número. Intenta de nuevo."
+        )
+        return MONTO
+
+    if monto <= 0:
+        await update.message.reply_text(
+            "El monto debe ser mayor a 0. Intenta de nuevo."
+        )
+        return MONTO
+
+    context.user_data["monto"] = monto
+    await update.message.reply_text(
+        "¿Qué categoría?", reply_markup=teclado_categorias()
+    )
+    return CATEGORIA
+
+
+async def recibir_categoria(update, context):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "nueva_cat":
+        await query.edit_message_text(
+            "Escribe el nombre de la nueva categoría:",
+            reply_markup=teclado_cancelar(),
+        )
+        return NUEVA_CAT
+
+    categoria = query.data.split("_", 1)[1]
+    context.user_data["categoria"] = categoria
+    await query.edit_message_text(f"Categoría: {categoria}\n\nEscribe una descripción:")
+    return DESCRIPCION
+
+
+async def recibir_nueva_categoria(update, context):
+    categoria = normalizar_cat(update.message.text)[:25]
+
+    if categoria == "Sin categoria":
+        await update.message.reply_text("Escribe un nombre válido para la categoría:")
+        return NUEVA_CAT
+
+    context.user_data["categoria"] = categoria
+    await update.message.reply_text(
+        f"Categoría: {categoria}\n\nEscribe una descripción:"
+    )
+    return DESCRIPCION
+
+
+async def recibir_descripcion(update, context):
+    descripcion = update.message.text.strip()
+    datos = context.user_data
+
+    tasas = await asyncio.to_thread(tasa_dia)
+    tasa = tasas["dolar"]
+
+    guardado = agregar_trans(
+        datos["monto"], datos["tipo"], datos["categoria"], descripcion, tasa
+    )
+
+    if not guardado:
+        await update.message.reply_text(
+            "No se pudo guardar el movimiento.", reply_markup=teclado_menu()
+        )
+        datos.clear()
+        return ConversationHandler.END
+
+    texto = (
+        f"✅ {datos['tipo'].capitalize()} guardado\n\n"
+        f"Monto: ${datos['monto']:,.2f}"
+    )
+    if tasa > 0:
+        texto += f" (≈ {datos['monto'] * tasa:,.2f} Bs)"
+    texto += (
+        f"\nCategoría: {datos['categoria']}"
+        f"\nDescripción: {descripcion}"
+        f"\n\n💰 Saldo actual: ${balance():,.2f}"
+    )
+
+    await update.message.reply_text(texto, reply_markup=teclado_menu())
+    datos.clear()
+    return ConversationHandler.END
+
+async def cancelar(update, context):
+    query = update.callback_query
+    await query.answer()
+    context.user_data.clear()
+    await query.edit_message_text("¿Qué quieres hacer?", reply_markup=teclado_menu())
+    return ConversationHandler.END
+
+
+# ---------- Arranque ----------
 
 
 def main():
@@ -124,7 +285,26 @@ def main():
         raise SystemExit("Falta TELEGRAM_USER_ID en el archivo .env")
 
     app = Application.builder().token(TOKEN).build()
+
+    conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(comenzar, pattern="^nuevo_")],
+        states={
+            MONTO: [MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_monto)],
+            CATEGORIA: [
+                CallbackQueryHandler(recibir_categoria, pattern=r"^(cat_.+|nueva_cat)$")
+            ],
+            NUEVA_CAT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_nueva_categoria)
+            ],
+            DESCRIPCION: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_descripcion)
+            ],
+        },
+        fallbacks=[CallbackQueryHandler(cancelar, pattern="^cancelar$")],
+    )
+
     app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(conv) 
     app.add_handler(CallbackQueryHandler(on_boton))
 
     print("Bot en marcha... (Ctrl+C para detener)")

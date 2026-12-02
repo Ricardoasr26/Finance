@@ -115,7 +115,7 @@ def resumen_por_categoria():
 
 
 def texto_resumen_categorias(tasa_dolar=0.0):
-    """Igual que mostrar_resumen_categorias(), pero devuelve el texto."""
+   
     datos = resumen_por_categoria()
 
     if not datos:
@@ -140,3 +140,9 @@ def texto_resumen_categorias(tasa_dolar=0.0):
 def normalizar_cat(categoria):
     clear = "".join(categoria.strip().split())
     return clear.capitalize() if clear else "Sin categoria"
+
+def categorias_usadas():
+    
+    usadas = {normalizar_cat(t.get("categoria", "")) for t in cargar_trans()}
+    usadas.discard("Sin categoria")
+    return usadas
