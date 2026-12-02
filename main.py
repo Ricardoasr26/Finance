@@ -21,7 +21,9 @@ from logica import (
     normalizar_cat,
     texto_movimientos,
     texto_resumen_categorias,
-    agregar_trans
+    agregar_trans,
+    eliminar_ultima,
+    ultima_transaccion,
 )
 from tasa import tasa_dia
 
@@ -42,6 +44,9 @@ def teclado_menu():
             [
                 InlineKeyboardButton("➕ Ingreso", callback_data="nuevo_ingreso"),
                 InlineKeyboardButton("➖ Gasto", callback_data="nuevo_gasto"),
+            ],
+            [
+                InlineKeyboardButton("↩️ Deshacer último", callback_data="deshacer")
             ],
             [
                 InlineKeyboardButton("💵 Tasas", callback_data="tasas"),
@@ -96,7 +101,25 @@ def teclado_volver():
     )
 
 
+def teclado_confirmar():
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("🗑 Sí, eliminar", callback_data="deshacer_si"),
+                InlineKeyboardButton("❌ No", callback_data="menu"),
+            ]
+        ]
+    )
 
+
+def texto_transaccion(t):
+    signo = "+" if t["tipo"].lower() == "ingreso" else "-"
+    return (
+        f"[{signo}] ${t['monto']:,.2f}\n"
+        f"Categoría: {t['categoria']}\n"
+        f"Descripción: {t['descripcion']}\n"
+        f"Fecha: {t.get('fecha', 'Sin fecha')}"
+    )
 
 
 async def pantalla(dato):
@@ -124,12 +147,31 @@ async def pantalla(dato):
         return "¿Qué movimientos quieres ver?", teclado_movimientos()
 
     if dato.startswith("mov_"):
-        filtro = dato.split("_", 1)[1] 
+        filtro = dato.split("_", 1)[1]
         return texto_movimientos(filtro), teclado_movimientos()
 
     if dato == "gastos":
         tasas = await asyncio.to_thread(tasa_dia)
         return texto_resumen_categorias(tasas["dolar"]), teclado_volver()
+
+    if dato == "deshacer":
+        t = ultima_transaccion()
+        if t is None:
+            return "No hay movimientos para eliminar.", teclado_volver()
+        return (
+            "¿Eliminar este movimiento?\n\n" + texto_transaccion(t),
+            teclado_confirmar(),
+        )
+
+    if dato == "deshacer_si":
+        t = eliminar_ultima()
+        if t is None:
+            return "No hay movimientos para eliminar.", teclado_volver()
+        return (
+            "🗑 Eliminado:\n\n"
+            + texto_transaccion(t)
+            + f"\n\n💰 Saldo actual: ${balance():,.2f}"
+        ), teclado_volver()
 
     return "Opción no válida.", teclado_volver()
 
@@ -169,7 +211,7 @@ async def comenzar(update, context):
         return ConversationHandler.END
 
     context.user_data.clear()
-    tipo = query.data.split("_", 1)[1]  
+    tipo = query.data.split("_", 1)[1]
     context.user_data["tipo"] = tipo
 
     await query.edit_message_text(
@@ -252,8 +294,7 @@ async def recibir_descripcion(update, context):
         return ConversationHandler.END
 
     texto = (
-        f"✅ {datos['tipo'].capitalize()} guardado\n\n"
-        f"Monto: ${datos['monto']:,.2f}"
+        f"✅ {datos['tipo'].capitalize()} guardado\n\n" f"Monto: ${datos['monto']:,.2f}"
     )
     if tasa > 0:
         texto += f" (≈ {datos['monto'] * tasa:,.2f} Bs)"
@@ -266,6 +307,7 @@ async def recibir_descripcion(update, context):
     await update.message.reply_text(texto, reply_markup=teclado_menu())
     datos.clear()
     return ConversationHandler.END
+
 
 async def cancelar(update, context):
     query = update.callback_query
@@ -304,7 +346,7 @@ def main():
     )
 
     app.add_handler(CommandHandler("start", cmd_start))
-    app.add_handler(conv) 
+    app.add_handler(conv)
     app.add_handler(CallbackQueryHandler(on_boton))
 
     print("Bot en marcha... (Ctrl+C para detener)")

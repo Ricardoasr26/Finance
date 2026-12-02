@@ -146,3 +146,19 @@ def categorias_usadas():
     usadas = {normalizar_cat(t.get("categoria", "")) for t in cargar_trans()}
     usadas.discard("Sin categoria")
     return usadas
+
+def ultima_transaccion():
+    
+    transacciones = cargar_trans()
+    return transacciones[-1] if transacciones else None
+
+
+def eliminar_ultima():
+    
+    transacciones = cargar_trans()
+    if not transacciones:
+        return None
+
+    eliminada = transacciones.pop()
+    guardar_trans(transacciones)
+    return eliminada
